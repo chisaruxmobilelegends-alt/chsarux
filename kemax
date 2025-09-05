@@ -1,0 +1,85 @@
+Module.FastAttack = (function()
+		local Cache = {
+			['__Env'] = nil,
+			['getsenv'] = Utility:RE('getsenv'),
+			['Distance'] = 50,
+		}
+
+		local RegisterAttack = Net:WaitForChild("RE/RegisterAttack")
+		local RegisterHit = Net:WaitForChild("RE/RegisterHit")
+
+		task.defer(function()
+			local PlayerScripts = LocalPlayer:WaitForChild("PlayerScripts")
+			local LocalScript = PlayerScripts:FindFirstChildOfClass("LocalScript")
+
+			while not LocalScript do
+				LocalPlayer.PlayerScripts.ChildAdded:Wait()
+				LocalScript = PlayerScripts:FindFirstChildOfClass("LocalScript")
+			end
+
+			if Cache.getsenv then
+				local Success, Env = pcall(Cache.getsenv, LocalScript)
+
+				if Success and Env then
+					Cache.__Env = Env._G.SendHitsToServer
+				end
+			end
+		end)
+
+		function Cache:Process(Closet)
+			local BladeHits = {}
+
+			for _, Enemy in pairs(Enemies:GetChildren()) do
+				if Module.Mob:Alive(Enemy) and Enemy ~= Closet then
+					local Hits = Module.Mob:HitboxLimbs(Enemy)
+					if Hits then
+						table.insert(BladeHits, { Enemy, Hits })
+					end
+				end
+			end
+
+			if not Configs['Can Attack Player'] then return BladeHits end
+
+			for _, Enemy in pairs(Characters:GetChildren()) do
+				if Module.Mob:Alive(Enemy) and Enemy ~= Closet then
+					local Hits = Module.Mob:HitboxLimbs(Enemy)
+					if Hits then
+						table.insert(BladeHits, { Enemy, Hits })
+					end
+				end
+			end
+
+			return BladeHits
+		end
+
+
+		function Cache.Attack()
+			local self = Cache
+			for _, v in pairs(Enemies:GetChildren()) do
+				if Module.Mob:Alive(v) and Module:Distance(v:GetPivot()) < 50 then
+					local Roots = v and Module.Mob:HitboxLimbs(v)
+					local Process = self:Process(v)
+					RegisterAttack:FireServer(0)
+
+					if self.__Env then
+						return self.__Env(Roots, Process)
+					end
+
+					RegisterHit:FireServer(Roots, Process)
+				end
+			end
+		end
+
+		table.insert(Connections, RunService.Stepped:Connect(function()
+			if not Configs['Fast Attack'] then return end
+			local Equiped = Character and Character:FindFirstChildOfClass("Tool")
+			if not Equiped then return end
+
+			local Type = Equiped and (Equiped.ToolTip == 'Melee' or Equiped.ToolTip == 'Sword')
+			if not Type then return end
+
+			pcall(Cache.Attack)
+		end))
+
+		return Cache
+	end)()
